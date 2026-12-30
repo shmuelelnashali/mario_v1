@@ -1,0 +1,121 @@
+# Mario on one server without internet access. Started by install.sh, which
+# writes the values below to .env. Only nginx is reachable from the network;
+# everything else sits on an internal network with no way out.
+
+name: mario-server
+
+x-app: &app
+  image: mario-app:${MARIO_VERSION:?}
+  pull_policy: never
+  environment: &app-environment
+    APP_URL: ${APP_URL:?}
+    MANAGE_DATABASE_URL: postgres://mario:${MANAGE_DB_PASSWORD:?}@pg-manage:5432/mario_manage
+    WORK_DATABASE_URL: postgres://mario:${WORK_DB_PASSWORD:?}@pg-work:5432/mario_work
+    MARTIN_URL: ${APP_URL:?}/tiles
+    AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?}
+    TRUSTED_PROXY_HOPS: "1"
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+    BASEMAP_WMTS_URL: ${BASEMAP_WMTS_URL:-}
+
+services:
+  pg-manage:
+    image: postgres:17-alpine
+    pull_policy: never
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      POSTGRES_USER: mario
+      POSTGRES_PASSWORD: ${MANAGE_DB_PASSWORD:?}
+      POSTGRES_DB: mario_manage
+    volumes:
+      - pg-manage-data:/var/lib/postgresql/data
+    healthcheck: &pg-healthcheck
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U mario -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  pg-work:
+    image: imresamu/postgis:17-3.5-alpine
+    pull_policy: never
+    restart: unless-stopped
+    networks: [internal]
+    environment:
+      POSTGRES_USER: mario
+      POSTGRES_PASSWORD: ${WORK_DB_PASSWORD:?}
+      POSTGRES_DB: mario_work
+    volumes:
+      - pg-work-data:/var/lib/postgresql/data
+    healthcheck: *pg-healthcheck
+
+  # Runs once per start: applies new migrations, creates the first admin.
+  setup:
+    <<: *app
+    networks: [internal]
+    command:
+      [
+        "sh",
+        "-c",
+        "node scripts/migrate-prod.mjs && node node_modules/tsx/dist/cli.mjs scripts/seed-admin.ts",
+      ]
+    environment:
+      <<: *app-environment
+      SEED_ADMIN_EMAIL: ${ADMIN_EMAIL:?}
+      SEED_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+    depends_on:
+      pg-manage: { condition: service_healthy }
+      pg-work: { condition: service_healthy }
+
+  # After setup: Martin looks for its tile functions when it starts.
+  martin:
+    image: ghcr.io/maplibre/martin:1.16.1
+    pull_policy: never
+    restart: unless-stopped
+    networks: [internal]
+    command: ["--listen-addresses", "0.0.0.0:3000"]
+    environment:
+      DATABASE_URL: postgres://mario:${WORK_DB_PASSWORD:?}@pg-work:5432/mario_work
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  app:
+    <<: *app
+    restart: unless-stopped
+    networks: [internal]
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - fetch("http://127.0.0.1:3000/api/ready").then(r=>process.exit(r.ok?0:1),()=>process.exit(1))
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  nginx:
+    image: nginx:1.28-alpine
+    pull_policy: never
+    restart: unless-stopped
+    networks: [internal, public]
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro,z
+      - ./certs:/etc/nginx/certs:ro,z
+    depends_on:
+      app: { condition: service_healthy }
+      martin: { condition: service_started }
+
+networks:
+  internal:
+    internal: true
+  public:
+
+volumes:
+  pg-manage-data:
+  pg-work-data:
+  uploads:
