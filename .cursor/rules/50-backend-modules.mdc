@@ -1,0 +1,90 @@
+---
+globs: "src/backend/**/*.{ts,tsx},app/api/**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# Backend modular monolith structure
+
+Canonical detail: @docs/backend/code-quality.md (§3–4), @docs/backend/architecture.md (§§19–22), @docs/backend/module-shape-plan.md.
+Enforced by `eslint-plugin-boundaries` (not Steiger).
+
+## Layers
+
+```text
+app/api (Route Handlers)     ─┐
+_pages / *.server.ts (RSC)    ─┼─►  modules (DAL + use cases)  →  core
+'use server' (thin Actions)   ─┘
+```
+
+| Layer | Responsibility |
+|-------|----------------|
+| `app/api/**/route.ts` | HTTP / SSE entry — thin; imports `@/modules` only |
+| RSC / `*.server.ts` / Actions | Call DAL; no internal HTTP to `/api` |
+| `modules/<name>/` | Authz, minimal DTO, transactions, use cases |
+| `core/` | Infrastructure only — **never** imports `modules` |
+| `sql/` | Cube/DB SQL loaded via `core` / processing |
+
+## Dependency rules
+
+1. Entry into modules: Route Handlers, SSR bridge, thin Server Actions only; then `modules → core`.
+2. `app/api/**` must **not** import `@/core` — only `@/modules/...`.
+3. Module ↔ module **only** through `public.ts`.
+4. Pure logic (no DB / Next / S3 / Oracle / Redis IO) lives under `service/` — not a root `domain.ts`.
+5. Dynamic staging DDL only in `core/physical`.
+6. Oracle / Schema Sync / S3 / Redis only through `core` wrappers (`getRedisClient`, not raw clients in modules).
+7. Structured Postgres access is **Drizzle-only** (`@/core/db` + repository). Do not open `pg` pools or run raw SQL for typed tables outside `core/db` / drizzle-kit migrations. Cubes remain file SQL under `sql/`.
+8. **No new root filenames** outside the skeleton below.
+9. Module unit tests live only in `modules/<name>/tests/`, mirroring the source path (`service/x.ts` → `tests/service/x.test.ts`). Never next to the source file. Real-DB or cross-module tests go in `tests/integration`. `core` tests stay next to the code.
+10. Important backend folders (`modules/<name>/`, `core/<area>/`) **SHOULD** have a short Hebrew `README.md` (`## תפקיד`, `## מקום בשרשרת`, optional `## החלטות ואילוצים`) — convention only, not CI-enforced.
+
+## Module skeleton
+
+```text
+modules/<name>/
+├── public.ts         # DAL for RSC/Actions + other modules; read ops wrapped in React.cache
+├── router.ts         # or router/ + index.ts — routeHandler + parseJsonBody + jsonResponse
+├── schemas.ts        # or schemas/ + index.ts — Zod + enums (OpenAPI source; no server-only)
+├── service.ts        # or service/ + index.ts — use cases + pure logic
+├── repository.ts     # or repository/ + index.ts
+├── errors.ts         # optional — DomainError subclasses only when real
+├── README.md         # optional (recommended) — short Hebrew overview (role, chain, constraints)
+└── tests/            # module unit tests, mirroring source paths
+```
+
+When a module needs **more than one file** in a layer, create a directory (with `index.ts` barrel). Do **not** dump multiple `*-service.ts` files at the module root. Same for `repository/` / `schemas/` / `router/`.
+
+```text
+modules/<name>/
+├── service/
+│   ├── auth.ts
+│   ├── policy.ts     # pure logic — not domain.ts at root
+│   ├── users.ts
+│   └── index.ts
+├── repository/
+│   ├── users.ts
+│   ├── sessions.ts
+│   └── index.ts
+├── tests/
+│   ├── router.test.ts
+│   └── service/
+│       └── policy.test.ts
+└── …
+```
+
+**MUST** — each file under `modules/**` ≤ **350** lines (skip blanks/comments; ESLint `max-lines`). Split by use-case before growing further.
+
+Not every file is required; keep `router` thin and the service layer authoritative for permissions + transactions.
+`public.ts` returns contract-shaped minimal DTOs — never raw DB rows to UI bridges.
+
+### Router envelope pattern
+
+```ts
+export const exampleRouter = {
+  create(request: Request) {
+    return routeHandler(request, async () => {
+      const body = await parseJsonBody(request, createSchema);
+      return jsonResponse(await service.create(body));
+    });
+  },
+};
+```

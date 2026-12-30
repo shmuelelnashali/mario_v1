@@ -1,0 +1,11 @@
+.next
+node_modules
+.pnpm-store
+coverage
+pnpm-lock.yaml
+src/frontend/shared/api/generated
+src/backend/openapi/openapi.yaml
+*.tsbuildinfo
+docs/**/*.md
+docs/**/*.txt
+docs/**/*.llms-full.txt

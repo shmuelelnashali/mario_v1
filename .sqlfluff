@@ -1,0 +1,10 @@
+[sqlfluff]
+dialect = postgres
+templater = raw
+exclude_rules = RF01,RF02,RF03,RF04,ST06
+
+[sqlfluff:indentation]
+tab_space_size = 2
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper

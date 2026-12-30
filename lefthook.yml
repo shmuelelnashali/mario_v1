@@ -1,0 +1,16 @@
+pre-commit:
+  parallel: true
+  commands:
+    lint-staged:
+      run: pnpm exec lint-staged
+
+pre-push:
+  commands:
+    check:
+      # pnpm directly — same as `make check`, works when make is unavailable (e.g. Windows).
+      run: pnpm check
+
+commit-msg:
+  commands:
+    commitlint:
+      run: pnpm exec commitlint --edit {1}

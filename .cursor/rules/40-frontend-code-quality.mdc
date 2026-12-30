@@ -1,0 +1,40 @@
+---
+globs: "src/frontend/**/*.{ts,tsx},app/**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# Frontend code quality
+
+Canonical detail: @docs/frontend/code-quality.md.
+Do not invent feature-specific architecture here — follow shared UI standards only.
+
+## React 19 / Next 16
+
+- React Compiler is on — no default `useMemo` / `useCallback` / `memo` (only with measured reason or lib-required stable refs).
+- Pure render; hooks not under conditions. Prefer Server Components; keep `"use client"` on interactive islands only.
+- Always `await` Async Request APIs: `params`, `searchParams`, `cookies()`, `headers()`, `draftMode()`.
+- Never export `dynamic` / `revalidate` / `fetchCache` / `runtime` / `experimental_ppr` on UI routes.
+- Wrap runtime-data subtrees in `<Suspense>`. Do not confuse `React.cache` (per-request memo) with `'use cache'` (explicit shared cache).
+- No `useEffect` for data fetching, derived state, or user-event reactions. Use it only to sync with external systems (map, SSE, DOM) + cleanup; fresh values in listeners via `useEffectEvent`.
+- List `key` = stable entity id, not index when the list mutates.
+- URL-surviving UI state lives in `searchParams`, not Zustand.
+
+## Data
+
+- Initial SSR payload: from `_pages` / `index.server.ts` / `api/*.server.ts` via DAL — no `fetch` to `/api` from SSR, no ad-hoc `fetch` in UI components.
+- Client calls only through options from `shared/api/generated`, and only from `entities/*/api` or `features/*/api`.
+- After OpenAPI changes: `make gen-api` in the same change.
+- Interactive screens: hydrate Query with SSR `initialData` in the same DTO shape as the operation.
+- Query keys only from `xxxQueryKey()`; invalidate by operation helpers, not hand-rolled key arrays.
+- Mutations that need SSE / Idempotency / If-Match / an OpenAPI operation stay on REST + generated client — not a parallel Server Action.
+- Thin `'use server'` Action is allowed only for a simple form without SSE/Query needs; it calls the same DAL and returns a minimal DTO.
+
+## Forms / UI kit
+
+- `useForm` + `zodResolver` + `@/shared/ui/form`. No per-field `useState`.
+- DTO-aligned forms: Zod in `model/` wraps schemas from `shared/api/generated` — never import `modules/*/schemas.ts` into the client.
+- In render, read values with `useWatch`, not `watch()`.
+- Conditional classes only via `cn()`. Use design tokens; logical Tailwind utilities; icons from `lucide-react`.
+- Import UI only from `@/shared/ui/*`. No direct Radix outside `shared/ui`. No extra UI library.
+- User-facing Hebrew strings only via `shared/copy` (plus Problem Details `title`/`detail`).
+- Tables only through `DataTable`. Load OpenLayers / workflow-builder / FilterBuilder with `dynamic()`.

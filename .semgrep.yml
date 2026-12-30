@@ -1,0 +1,49 @@
+rules:
+  - id: mario.no-process-env-outside-config
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Read configuration only through core/config (no direct process.env in modules/app UI).
+    patterns:
+      - pattern: process.env
+      - pattern-not-regex: src/backend/core/config\.ts$
+    paths:
+      exclude:
+        - src/backend/core/config.ts
+        - playwright.config.ts
+        - vitest.config.ts
+        # CLI bootstraps .env into process.env before app config exists (plain node, no server-only).
+        - "scripts/**"
+        - "**/*.test.ts"
+        - "**/*.spec.ts"
+        - "src/frontend/shared/api/generated/**"
+
+  - id: mario.no-segment-runtime-config
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Cache Components forbid export const dynamic/revalidate/fetchCache/runtime.
+    pattern-regex: export\s+const\s+(dynamic|revalidate|fetchCache|runtime|experimental_ppr)\s*=
+
+  # Exported use-cases in flat service.ts files must mention an authz/auth gate in the
+  # function body (not just on the export line). Multi-file modules use service/, where
+  # authz is enforced at the HTTP use-case boundary. Heuristic — see docs/ci-pipeline.md §5.3.
+  - id: mario.service-must-mention-authz
+    languages: [typescript]
+    severity: WARNING
+    message: New service use cases should enforce authorization (authz/authorize/assertPermission).
+    paths:
+      include:
+        - src/backend/modules/**/service.ts
+      exclude:
+        # Public liveness/readiness — no authz by design.
+        - src/backend/modules/system/service.ts
+    patterns:
+      - pattern-either:
+          - pattern: |
+              export async function $F(...) {
+                ...
+              }
+          - pattern: |
+              export function $F(...) {
+                ...
+              }
+      - pattern-not-regex: (authz|authorize|assertPermission|assertCan|requirePermission|requireActor|requireUserFromRequest)

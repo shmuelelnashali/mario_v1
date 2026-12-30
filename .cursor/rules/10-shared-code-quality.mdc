@@ -1,0 +1,52 @@
+---
+globs: "**/*.{ts,tsx,mjs,cjs},Makefile"
+alwaysApply: false
+---
+
+# Shared code quality
+
+Canonical detail: @docs/code-quality.md.
+
+## Language and terms
+
+- English for code, identifiers, comments, logs, commits, and branch names.
+- User-facing Hebrew only via agreed channels: frontend `shared/copy`, Problem Details `title`/`detail`, and docs. No scattered Hebrew strings.
+- Same business terms everywhere: `Catalog` (Hebrew «מאגר»), `CatalogTable`, `Dataset`, `Cube`, `Commit`, `Run`. `catalog` is the business entity; `repository` is only the DB access layer. No `CatalogSubTable` entity.
+- Comments explain *why*, not *what*. If you must explain what — rename or split.
+
+## Naming
+
+| What | Convention |
+|------|------------|
+| Variable / function | `camelCase` |
+| Type / component / class | `PascalCase` |
+| Module-level constant | `UPPER_SNAKE` |
+| Boolean | `is` / `has` / `can` / `should` prefix |
+| File | `kebab-case.ts(x)` |
+| JSON API field | `snake_case` (match OpenAPI; no rename layer) |
+
+## Shape
+
+- One responsibility per function; cyclomatic complexity ≤ 10.
+- ≤ 3 positional params; beyond that use an options object. A boolean that changes the operation → split functions or a union/`Literal`.
+- No dead code, no commented-out code, no unused exports (`knip`).
+- No debug `console.log`. Server: `logger` from `@/core` only. Frontend: controlled `warn` / `error` only.
+- Backend modules (`src/backend/modules/**`): **max 350 lines** per file (blank lines and comments excluded; ESLint `max-lines`). Split by use-case area before exceeding — see backend modules rule for `service/` / `repository/` folder layout.
+
+## TypeScript
+
+Required `tsconfig`: `strict`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `erasableSyntaxOnly`. Prefer unions of literals over `enum` / `namespace`.
+
+- No `any` — use `unknown` + narrowing, generics, or OpenAPI/schema types.
+- No non-null assertion (`!`). Handle `null` / `undefined` explicitly.
+- Avoid `as`. Allowed after a runtime check or `as const`. `as unknown as X` is forbidden.
+- Discriminated unions + exhaustive `switch`.
+- Prefer `type`; `interface` only when `extends` is needed (e.g. component props), with a reason.
+- Type-only imports: `import type`.
+- No floating promises: `await`, explicit `void`, or `.catch`.
+- No secrets in browser code. `NEXT_PUBLIC_*` is public only.
+
+## Baseline gates
+
+- `make typecheck`, `make lint`, `make api-drift` must stay green for relevant changes.
+- Next 16: Node ≥ 20.9; `reactCompiler`, `cacheComponents`, `partialPrefetching` in `next.config.ts`; run ESLint directly (no `next lint`).

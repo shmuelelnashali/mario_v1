@@ -1,0 +1,13 @@
+# LF for every text file on every OS. Overrides each developer's
+# core.autocrlf — Git for Windows installs with `true`, which checks files out
+# as CRLF and makes Prettier (endOfLine: lf, as in .editorconfig) fail on every
+# file. Binary files are detected by `text=auto`; listed ones are explicit.
+* text=auto eol=lf
+
+*.ico binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.woff binary
+*.woff2 binary

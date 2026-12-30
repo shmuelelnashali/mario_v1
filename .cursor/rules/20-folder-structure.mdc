@@ -1,0 +1,43 @@
+---
+description: Project layout — where code belongs (frontend FSD vs backend modules/core vs app routes)
+alwaysApply: false
+---
+
+# Folder structure
+
+Canonical detail: @docs/frontend/architecture.md (folder tree), @docs/backend/architecture.md (§20).
+
+## Top level
+
+```text
+app/                 # App Router only: thin UI pages/layouts + Route Handlers under api/
+src/frontend/        # FSD UI: _app, _pages, widgets, features, entities, shared
+src/backend/         # Server: core, modules, openapi, sql, migrations
+e2e/ · tests/ · docs/ · scripts/
+```
+
+Deploy infra (compose, nginx, Martin, SeaweedFS, …) is **outside** this app repo. App talks to externals via `src/backend/core/config`.
+
+## Where to put new code
+
+| Kind of change | Put it in |
+|----------------|-----------|
+| Next `page` / `layout` file | `app/...` — thin re-export only |
+| Full screen composition | `src/frontend/_pages/<screen>/` |
+| Large screen region / reusable block | `src/frontend/widgets/<name>/` |
+| One user action (UI + outcome) | `src/frontend/features/<name>/` |
+| Recurring business entity UI/data hooks | `src/frontend/entities/<name>/` |
+| Domain-free UI kit / API client / copy / map helpers | `src/frontend/shared/...` |
+| App-wide providers | `src/frontend/_app/` |
+| HTTP Route Handler | `app/api/.../route.ts` → module `router` / `service` |
+| Use case / DAL / Zod API schemas | `src/backend/modules/<name>/` |
+| Module unit test | `src/backend/modules/<name>/tests/` (mirrors source path) |
+| Shared server infra (db, http, security, ids) | `src/backend/core/` |
+| Drizzle table schema | `src/backend/core/db/schema/{manage,work}/` |
+| OpenAPI artifact | `src/backend/openapi/openapi.yaml` |
+| Cube / DB SQL assets | `src/backend/sql/` |
+| DB migrations (drizzle-kit out only) | `src/backend/migrations/manage` or `work` |
+| Drizzle kit configs | `drizzle.manage.config.ts`, `drizzle.work.config.ts` |
+
+Do not invent a parallel top-level tree. Prefer the placement table over new catch-all folders.
+Never add `_legacy` migration folders or a second migrate runner alongside drizzle-kit.

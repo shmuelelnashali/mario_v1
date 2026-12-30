@@ -1,0 +1,31 @@
+---
+alwaysApply: true
+---
+
+# Mario — project basics
+
+Canonical detail: @docs/code-quality.md, @docs/frontend/architecture.md, @docs/backend/architecture.md.
+
+## Layout
+
+- One Next.js 16 app: UI in `src/frontend`, server in `src/backend`, thin routing in `app/`.
+- Path aliases (`tsconfig`): `@/*` → `src/frontend/*`; `@/core` / `@/modules` → `src/backend/core|modules`.
+- Before changing Next APIs or conventions, read the guides under `node_modules/next/dist/docs/` (see @AGENTS.md).
+
+## Quality gates
+
+- Do not weaken gates for green: no lowering coverage thresholds, no skipping required tests, no file-wide lint silence.
+- Tool exemptions only on a single line, with rule code + reason:
+  `// eslint-disable-next-line <rule> -- <why>; scoped to this line only`
+- Same for `@ts-expect-error`. Never `@ts-ignore`.
+
+## Scope for agents
+
+- Enforce shared code quality and folder/layer boundaries.
+- Do not invent feature architecture (Workspace, Cubes, Pipelines, Publish, Workflows, …) unless the user asked for that feature explicitly — decide feature architecture when implementing that part.
+
+## Comments and folder docs
+
+- Code identifiers, logs, commits, and branches stay in English; user-facing Hebrew stays in `shared/copy` (and Problem Details).
+- Code comments (`//`, `/** */`) may be in **Hebrew or English**. Write them only to explain *why* (invariants, trade-offs, external DB/Next/driver constraints) — never narrate *what* the code already shows, and avoid ritual JSDoc on obvious functions.
+- Important backend folders (`src/backend/modules/<name>/`, `src/backend/core/<area>/`) **SHOULD** have a short Hebrew `README.md` (~20–50 lines): `## תפקיד`, `## מקום בשרשרת`, and optionally `## החלטות ואילוצים`. Keep it concise — do not mirror file/function lists that rot. This is a convention, not a CI blocker.

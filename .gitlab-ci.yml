@@ -1,0 +1,252 @@
+stages:
+  - lint
+  - typecheck
+  - test
+  - contract
+  - build
+  - e2e
+  - security
+
+default:
+  image: node:22-bookworm
+  interruptible: true
+  cache:
+    key:
+      files:
+        - pnpm-lock.yaml
+    paths:
+      - .pnpm-store
+
+variables:
+  PNPM_HOME: /root/.local/share/pnpm
+  PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
+
+.pnpm_setup: &pnpm_setup
+  before_script:
+    - |
+      set -e
+      corepack enable
+      for i in 1 2 3 4 5; do
+        corepack prepare pnpm@10.24.0 --activate && break
+        echo "corepack prepare failed (attempt $i), retrying..."
+        sleep $((i * 3))
+      done
+      command -v pnpm >/dev/null
+      pnpm config set store-dir .pnpm-store
+      for i in 1 2 3 4 5; do
+        pnpm install --frozen-lockfile && break
+        echo "pnpm install failed (attempt $i), retrying..."
+        sleep $((i * 3))
+      done
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "dev"
+    - if: $CI_COMMIT_BRANCH == "main"
+
+main-from-dev:
+  stage: lint
+  script:
+    - |
+      if [ "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" = "main" ] && [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" != "dev" ]; then
+        echo "MRs into main must come from dev (got: $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME)"
+        exit 1
+      fi
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"
+
+lint:
+  stage: lint
+  <<: *pnpm_setup
+  script:
+    - pnpm lint
+
+typecheck:
+  stage: typecheck
+  <<: *pnpm_setup
+  script:
+    - pnpm typecheck
+
+test-unit:
+  stage: test
+  <<: *pnpm_setup
+  script:
+    - pnpm test-unit
+
+test-coverage:
+  stage: test
+  <<: *pnpm_setup
+  script:
+    - pnpm test-coverage
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  artifacts:
+    when: always
+    paths:
+      - coverage
+    expire_in: 7 days
+
+# Integration tests run against real Postgres (manage + work/PostGIS), mirroring
+# the local infra stack. `pnpm test-integration` fails closed without DSNs.
+# S3 / Martin values are placeholders only: loadConfig() requires them, but the
+# integration suite never opens those connections.
+test-integration:
+  stage: test
+  <<: *pnpm_setup
+  services:
+    - name: postgres:17-alpine
+      alias: pg-manage
+      variables:
+        POSTGRES_USER: mario
+        POSTGRES_PASSWORD: mario
+        POSTGRES_DB: mario_manage
+    - name: imresamu/postgis:17-3.5-alpine
+      alias: pg-work
+      variables:
+        POSTGRES_USER: mario
+        POSTGRES_PASSWORD: mario
+        POSTGRES_DB: mario_work
+  variables:
+    MANAGE_DATABASE_URL: postgres://mario:mario@pg-manage:5432/mario_manage
+    WORK_DATABASE_URL: postgres://mario:mario@pg-work:5432/mario_work
+    AUTH_JWT_SECRET: ci-only-integration-jwt-secret-32b
+    S3_ENDPOINT: http://s3.invalid:8333
+    S3_ACCESS_KEY_ID: ci
+    S3_SECRET_ACCESS_KEY: ci
+    S3_BUCKET: ci
+    MARTIN_URL: http://martin.invalid:3000
+    LOG_LEVEL: warn
+  script:
+    - pnpm migrate
+    - pnpm test-integration
+
+api-drift:
+  stage: contract
+  <<: *pnpm_setup
+  script:
+    - pnpm api-drift
+
+openapi-lint:
+  stage: contract
+  <<: *pnpm_setup
+  script:
+    - pnpm openapi-lint
+
+sql-lint:
+  stage: contract
+  <<: *pnpm_setup
+  before_script:
+    - |
+      set -e
+      corepack enable
+      for i in 1 2 3 4 5; do
+        corepack prepare pnpm@10.24.0 --activate && break
+        echo "corepack prepare failed (attempt $i), retrying..."
+        sleep $((i * 3))
+      done
+      command -v pnpm >/dev/null
+      pnpm config set store-dir .pnpm-store
+      for i in 1 2 3 4 5; do
+        pnpm install --frozen-lockfile && break
+        echo "pnpm install failed (attempt $i), retrying..."
+        sleep $((i * 3))
+      done
+      apt-get update && apt-get install -y --no-install-recommends python3-pip
+      pip3 install --quiet sqlfluff==3.4.2 --break-system-packages
+  script:
+    - pnpm sql-lint
+
+db-check:
+  stage: contract
+  <<: *pnpm_setup
+  script:
+    - pnpm db:check:manage
+    - pnpm db:check:work
+
+# Architecture rules — run in lint so process.env / Cache Components fail before long jobs.
+semgrep:
+  stage: lint
+  image:
+    name: semgrep/semgrep:1.110.0
+    entrypoint: [""]
+  cache: []
+  dependencies: []
+  script:
+    - semgrep scan --config .semgrep.yml --error --quiet app src scripts
+  allow_failure: false
+
+build-size:
+  stage: build
+  <<: *pnpm_setup
+  script:
+    - pnpm size
+  artifacts:
+    paths:
+      - .next
+    exclude:
+      # Rebuildable; bloating the archive trips GitLab 413 on upload.
+      - .next/cache/**/*
+    expire_in: 1 day
+
+# Management e2e (Stage 12): real Next server + manage/work Postgres.
+# S3 / Martin placeholders satisfy loadConfig(); management flows do not call them.
+e2e:
+  stage: e2e
+  <<: *pnpm_setup
+  needs:
+    - job: build-size
+      artifacts: true
+  services:
+    - name: postgres:17-alpine
+      alias: pg-manage
+      variables:
+        POSTGRES_USER: mario
+        POSTGRES_PASSWORD: mario
+        POSTGRES_DB: mario_manage
+    - name: imresamu/postgis:17-3.5-alpine
+      alias: pg-work
+      variables:
+        POSTGRES_USER: mario
+        POSTGRES_PASSWORD: mario
+        POSTGRES_DB: mario_work
+  variables:
+    APP_URL: http://127.0.0.1:3005
+    AUTH_JWT_SECRET: "ci-only-e2e-jwt-secret-32bytes-xx"
+    MANAGE_DATABASE_URL: postgres://mario:mario@pg-manage:5432/mario_manage
+    WORK_DATABASE_URL: postgres://mario:mario@pg-work:5432/mario_work
+    S3_ENDPOINT: http://s3.invalid:8333
+    S3_ACCESS_KEY_ID: ci
+    S3_SECRET_ACCESS_KEY: ci
+    S3_BUCKET: ci
+    MARTIN_URL: http://martin.invalid:3000
+    LOG_LEVEL: warn
+    E2E_ADMIN_EMAIL: e2e-admin@example.com
+    E2E_ADMIN_PASSWORD: e2e-admin-password-ci
+  script:
+    - pnpm migrate
+    - pnpm seed-e2e
+    - pnpm exec playwright install --with-deps chromium
+    - pnpm exec playwright test
+  artifacts:
+    when: always
+    paths:
+      - playwright-report
+      - test-results
+    expire_in: 7 days
+
+audit:
+  stage: security
+  <<: *pnpm_setup
+  script:
+    - pnpm audit --prod --audit-level=high
+
+gitleaks:
+  stage: security
+  image:
+    name: zricethezav/gitleaks:v8.24.3
+    entrypoint: [""]
+  cache: []
+  dependencies: []
+  script:
+    - gitleaks detect --source . --verbose --no-git --config .gitleaks.toml
+  allow_failure: false

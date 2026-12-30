@@ -1,0 +1,39 @@
+---
+description: Product code must never leak POC, external systems, or plan checklist noise
+alwaysApply: true
+---
+
+# Product code purity — no historical / external leakage
+
+Mario product code is **standalone**. Comments, identifiers, test titles, OpenAPI descriptions, logs, and cspell word lists must read as if no other system or planning artifact ever existed.
+
+## Forbidden in `src/`, `app/`, `tests/`, OpenAPI path descriptions, and `cspell.config.yaml`
+
+- External / legacy product names (e.g. `bugme`, POC codebases, foreign repo paths like `web/common/…`).
+- Phrases that admit copying: `Ported from`, `from the POC`, `based on bugme`, file paths outside this repo.
+- Implementation-plan / checklist markers in code: `C5a`, `§6.9`, `§12`, `decision 36`, `(L16)`, `deferred to D1`, stage letters as comment tags.
+- Historical storytelling in comments (“when we decided…”, “per Menachem…”, “UI plan stage N” as justification noise). Prefer deleting the comment.
+
+**Allowed:** short comments that explain *behavior of this code* (why a constraint exists), in English, with Mario domain terms only.
+
+**Docs only:** `docs/**` may name external systems or checklist IDs when documenting the plan. Never copy that language into runtime code.
+
+```typescript
+// ❌ BAD
+/** C5a: Ported from bugme web/common/hierarchy.ts (§7.1 L16). */
+
+// ✅ GOOD
+/** Ensure each active target table in a draft has a guid is_id field. */
+```
+
+```typescript
+// ❌ BAD — test / OpenAPI
+it("rejects cross-table parent (L2)", …)
+description: "§6.9 cast matrix; unassigned-row union"
+
+// ✅ GOOD
+it("rejects cross-table parent", …)
+description: "Lists data types, type_params, and the cast matrix"
+```
+
+Before finishing any change that adds comments or API descriptions: search the diff for `bugme`, `POC`, `Ported`, `§`, `C5a`/`C1`–style checklist tags, and `(L` rule ids — remove them.

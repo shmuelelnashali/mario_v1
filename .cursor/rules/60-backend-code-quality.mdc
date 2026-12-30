@@ -1,0 +1,60 @@
+---
+globs: "src/backend/**/*.{ts,tsx},app/api/**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# Backend code quality
+
+Canonical detail: @docs/backend/code-quality.md.
+Feature flows (cubes, publish, leases, …) are out of scope unless explicitly requested.
+
+## server-only and TypeScript
+
+- Every module under `src/backend/core` and `src/backend/modules` must use `import "server-only"` (or be imported only from a module that already does), **except** `modules/*/schemas` (OpenAPI codegen surface — no `server-only`; import only `zod` and sibling schema files).
+- Secrets, DSNs, DB/S3/Oracle access only in `server-only` code.
+- Domain states as discriminated unions with exhaustive `switch`.
+- Times: UTC with timezone at every server layer; local conversion only at display.
+- System IDs via `core/ids` only (typed IDs — `DatasetId` ≠ `CatalogId`).
+
+## Route Handlers / Cache Components
+
+- Handlers are thin: validate → service → response/error. Logic lives in `service`.
+- Always `await` `params` (and other Async Request APIs when used).
+- Never export `dynamic` / `revalidate` / `fetchCache` / `runtime` on routes.
+- SSR / Actions must not call Route Handlers over internal HTTP — use DAL (`public.ts`).
+- Mutations that need SSE, `Idempotency-Key`, `If-Match`, or an existing OpenAPI client operation stay on Route Handlers.
+- Thin `'use server'` Action only for a simple form without SSE/OpenAPI-client needs; delegate to the same `service` / `public.ts`.
+- `Cache-Control: public` only for responses safe for everyone. Avoid `'use cache'` on session/auth/personal data.
+
+## HTTP envelope (MUST)
+
+- `app/api/**` imports `@/modules/...` only — never `@/core` directly.
+- Wrap JSON Route Handlers with `routeHandler` inside `modules/*/router.ts` (request ALS + `trace_id` + error mapping).
+- Success via `jsonResponse`. Throw `DomainError` / Zod failures — do not hand-build Problem Details in the router.
+- Parse JSON bodies with `parseJsonBody` / `parseWithSchema` — not ad-hoc `request.json()` when a schema exists.
+
+## Logging (MUST)
+
+- Use `logger` from `@/core` / `core/observability` only. No `console.log` / `console.info` / `console.debug` in `src/backend` or `app/api`.
+- Structured object first + English message. Never log passwords, tokens, or cookies (core redact — do not bypass).
+- Rely on ALS `trace_id` from `routeHandler` / `withRequestContext`. After auth, prefer `bindRequestUser(userId)`.
+
+## Validation, authz, data access
+
+- All external input through Zod in `schemas.ts` before the service.
+- Domain errors extend `DomainError` (or subclasses) with `code` / `status` / `title`; mapping is central via `toProblemResponse`. Never leak stack traces to clients.
+- Authz in **every** use case inside `service` — do not rely on `proxy.ts` alone. Cross-module checks go through `identity/public.ts` (`assertCan` / `assertCanWithSnapshot` + `AuthzSnapshot`); load the snapshot once per request flow.
+- Structured DB access is **Drizzle-only** via `core/db` + UoW (`getManageDb` / `getWorkDb`). Schema in `core/db/schema/{manage,work}`; migrate only with drizzle-kit (`pnpm db:generate:*` / `pnpm migrate` / `pnpm db:check:*`). No legacy SQL runners, no parallel hand-written schema truth, no raw `client.query` in modules/scripts.
+- CLI seeds use `createManageScriptClient` (no `server-only`) — still Drizzle + the same schema. Do not `new Pool` outside `core/db`.
+- `pg` is the driver under `drizzle-orm/node-postgres` inside `core/db` only — never an app-level query API.
+- Cubes stay SQL-first under `sql/` via `core/sql`. sqlfluff targets `sql/**`; drizzle-kit migration SQL gets safety checks only.
+- Bind params only; dynamic identifiers only via `core/physical`.
+- Selection from the client compiles to `WHERE` only through `core/query`.
+- Sensitive config only in `core/config` from env (fail fast). No direct `process.env` in modules.
+- Redis only through `core` (`getRedisClient` / `assertRateLimit`). SHOULD call `assertRateLimit` on auth, upload, and heavy ops — do not invent a second counter store in a module. Auth login/refresh: trusted-proxy IP (not spoofable leftmost XFF) + email hash bucket; `redisFailure: "memory"` — never fail-open auth limits.
+- Uploads: size limits, magic bytes, checksum, quotas. Target store is S3 via `core/storage`. **v1 exception:** temp disk (`UPLOAD_TEMP_DIR` / `core/storage/temp`) until S3 is wired — do not expose temp paths to clients.
+
+## File size (MUST)
+
+- `src/backend/modules/**` files ≤ **350** lines (blanks/comments excluded; `max-lines`).
+- More than one service file → `service/` folder + `index.ts`. Never scatter `*-service.ts` at the module root. Same for `repository/`.

@@ -1,0 +1,47 @@
+---
+description: HTTP contract — OpenAPI, gen-api, Problem Details, routeHandler envelope, Idempotency-Key, If-Match, keyset pagination
+globs: "app/api/**/*.{ts,tsx},src/backend/modules/**/router.ts,src/backend/modules/**/router/**/*,src/backend/modules/**/schemas.ts,src/backend/modules/**/schemas/**/*,src/backend/openapi/**/*,src/frontend/shared/api/**/*"
+alwaysApply: false
+---
+
+# HTTP / OpenAPI contract
+
+Canonical detail: @docs/code-quality.md (§5), @docs/backend/code-quality.md (§§4–6), @docs/backend/architecture.md (§27).
+
+## Contract ownership
+
+```text
+modules/*/schemas + src/backend/openapi/paths
+        ↓  pnpm openapi:gen
+src/backend/openapi/openapi.yaml   (artifact — never hand-edit)
+        ↓  pnpm gen-api
+shared/api/generated/  (types + client + Zod)
+```
+
+- OpenAPI is the HTTP contract between **Client** and Route Handlers.
+- Zod in `schemas` is the source of truth (**no** `server-only` on that surface). Do not add a parallel wrapper file for the same Zod.
+- After any contract change: update `schemas` / `openapi/paths`, then `pnpm gen-api` in the **same** change. `make api-drift` must be green.
+- Never hand-edit `openapi.yaml` or `shared/api/generated/**`. Never invent a parallel DTO that already exists in the contract.
+- Runtime `router` / `service` / `public` import `./schemas` directly.
+- SSR uses DAL (`modules/*/public.ts`) with the same shapes; Client forms wrap Zod from `generated` — not imports from `modules` (FSD).
+
+## Response path (MUST)
+
+- JSON Route Handlers go through `routeHandler` in `modules/*/router` (not ad-hoc try/catch in `app/api`).
+- Success: `jsonResponse`. Errors: throw `DomainError` / Zod → central `toProblemResponse` (RFC 9457).
+- Unexpected errors: status 500 + `trace_id`; never send stack traces to clients.
+- `app/api` stays thin and imports modules only.
+
+## Errors and headers
+
+- API errors use Problem Details (RFC 9457): at least `type`, `title`, `status`. Unexpected errors also include `trace_id`.
+- Creating a Run or Commit requires `Idempotency-Key` (once per user action, not per network retry).
+- Versioned resource updates require `If-Match`; failure → `412`.
+- Large lists: keyset pagination (`next_cursor` / equivalent). No offset on mutating collections.
+- Client and server exchange logical ids only — never raw SQL table/column names.
+
+## Documentation completeness
+
+- Every public/internal documented Route Handler has a full OpenAPI operation registered under `src/backend/openapi/paths`: `operationId`, `summary`, `description`, `tags`, params, body when present, success + relevant error responses (Problem Details).
+- Scalar (`app/docs/api`) displays the same generated spec — it does not own the contract.
+- Long-running ops: document `run_id`, progress events, and the polling fallback.

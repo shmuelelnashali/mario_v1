@@ -1,0 +1,60 @@
+---
+globs: "src/frontend/**/*.{ts,tsx},app/**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# Frontend FSD boundaries
+
+Canonical detail: @docs/frontend/code-quality.md (§2), @docs/frontend/architecture.md (§§3–4).
+Enforced by Steiger + `eslint-plugin-boundaries`.
+
+## Layers (imports only downward)
+
+```text
+Next app/ → src/frontend/_app → _pages → widgets → features → entities → shared
+```
+
+| Layer | Role |
+|-------|------|
+| `app/` | Routing only — thin `page` / `layout` re-exports |
+| `_app` | App-level providers / shell config |
+| `_pages` | Full screen composition |
+| `widgets` | Large screen block |
+| `features` | One user action |
+| `entities` | Recurring business model (queries, keys, small UI) |
+| `shared` | No business knowledge (`ui`, `api`, `copy`, `map`, `lib`) |
+
+- No sideways imports: feature must not import feature.
+- Entity ↔ entity: types only via `@x` (e.g. `entities/catalog/@x/dataset.ts`). Heavier coupling goes to a feature/page/widget.
+- External imports of a slice only through its `index.ts` with alias (`@/entities/dataset`). No `../../` across slices.
+- No barrel for `shared/ui` — import `@/shared/ui/button`.
+
+## Slice layout
+
+```text
+<slice>/
+├── index.ts
+├── index.server.ts   # server-only public API when needed
+├── api/
+├── ui/
+├── model/
+└── lib/
+```
+
+- Named exports only. Default export only when Next requires it (`page`, `layout`, `error`, `loading`, config).
+- One exported component per file; private helpers in the same file are fine.
+- File names: `kebab-case`. Hooks: `use-xxx.ts` exporting `useXxx`.
+- Modules with `import "server-only"` are exposed via `index.server.ts` or `*.server.ts`, never mixed into the client public API.
+
+## Hybrid SSR / Client
+
+| Who | May import `@/modules` / `@/core`? |
+|-----|-------------------------------------|
+| `_pages/**`, `**/index.server.ts`, `**/*.server.ts`, `'use server'` files | Yes — call DAL (`public.ts` / `service`); no internal HTTP to `/api` |
+| `"use client"`, other FSD without `.server`, `shared/api/client` | No — HTTP via OpenAPI client only; form Zod from `shared/api/generated` |
+
+`app/**/page.tsx` and `layout.tsx` stay thin:
+
+```tsx
+export { WorkspacePage as default } from "@/_pages/workspace";
+```
