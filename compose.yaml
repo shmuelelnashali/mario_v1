@@ -1,0 +1,62 @@
+# Local development stack only — not the deploy infra.
+# Images match CI (.gitlab-ci.yml); ports match .env.example.
+#
+#   docker compose up -d
+#   pnpm migrate
+#
+# Redis and S3 are intentionally omitted (Redis is optional; S3 env values
+# may stay as placeholders for management flows).
+
+name: mario
+
+services:
+  pg-manage:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: mario
+      POSTGRES_PASSWORD: mario
+      POSTGRES_DB: mario_manage
+    ports:
+      # 5433 on the host: 5432 is often taken by a native Postgres install.
+      - "5433:5432"
+    volumes:
+      - pg-manage-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mario -d mario_manage"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  pg-work:
+    image: imresamu/postgis:17-3.5-alpine
+    environment:
+      POSTGRES_USER: mario
+      POSTGRES_PASSWORD: mario
+      POSTGRES_DB: mario_work
+    ports:
+      - "5434:5432"
+    volumes:
+      - pg-work-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mario -d mario_work"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # MVT tiles from the work DB. Exposed directly on :3001 in local dev only
+  # (prod sits behind proxy + auth_request).
+  martin:
+    image: ghcr.io/maplibre/martin:1.16.1
+    command: ["--listen-addresses", "0.0.0.0:3000"]
+    environment:
+      DATABASE_URL: postgres://mario:mario@pg-work:5432/mario_work
+    ports:
+      - "3001:3000"
+    depends_on:
+      pg-work:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pg-manage-data:
+  pg-work-data:

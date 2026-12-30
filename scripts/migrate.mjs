@@ -83,6 +83,9 @@ function migrateStore(name) {
       shell: process.platform === "win32",
     },
   );
+  if (result.error) {
+    throw result.error;
+  }
   if (result.status !== 0) {
     throw new Error(`[${name}] migrate failed`);
   }
