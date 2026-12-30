@@ -80,6 +80,7 @@ type FieldDefinition = {
   row_version: number;
 };
 type TableField = { field_definition_id: string; catalog_table_id: string };
+type UploadBatch = { batch_id: string };
 type Upload = { upload_id: string };
 type ImportResult = { dataset_id: string; run_id: string };
 
@@ -388,13 +389,19 @@ async function ingest(
 ): Promise<void> {
   const form = new FormData();
   form.append("file", new Blob([file.content], { type: file.mime }), file.name);
-  const upload = await api<Upload>(session, {
+  const batch = await api<UploadBatch>(session, {
     method: "POST",
-    route: "/api/ingestion/uploads",
-    form,
+    route: "/api/ingestion/upload-batches",
+    json: { name: file.name },
   });
-  const base = `/api/ingestion/uploads/${upload.upload_id}`;
+  const batchId = encodeURIComponent(batch.batch_id);
   try {
+    const upload = await api<Upload>(session, {
+      method: "POST",
+      route: `/api/ingestion/uploads?batch_id=${batchId}`,
+      form,
+    });
+    const base = `/api/ingestion/uploads/${upload.upload_id}`;
     await api(session, { method: "POST", route: `${base}/inspect` });
     await api(session, {
       method: "PUT",
@@ -410,10 +417,11 @@ async function ingest(
       `[seed-demo] ${file.name} → ${result.dataset_id} (run ${result.run_id})`,
     );
   } catch (error) {
-    // Do not leave a half-configured upload behind.
-    await api(session, { method: "DELETE", route: base }).catch(
-      () => undefined,
-    );
+    // Do not leave a half-configured batch behind.
+    await api(session, {
+      method: "DELETE",
+      route: `/api/ingestion/upload-batches/${batchId}`,
+    }).catch(() => undefined);
     throw error;
   }
 }
