@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
-import { loadMartinUrl } from "@/core/config";
+import { loadBasemapUrl, loadMartinUrl } from "@/core/config";
 import {
   estimateStagingExtent,
   resolveStagingTable,
@@ -64,6 +64,9 @@ export const getDatasetGridColumns = cache(loadDatasetGridColumns);
  * the proxy path in front of Martin (tile authz lands in this module later).
  */
 export const getTileServerUrl = cache((): string => loadMartinUrl());
+
+/** WMTS address of the map's background; null when this environment has none. */
+export const getBasemapUrl = cache((): string | null => loadBasemapUrl());
 
 export type DatasetMapLayer = {
   /**

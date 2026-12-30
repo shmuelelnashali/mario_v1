@@ -4,6 +4,7 @@ import {
   loadConfig,
   loadLogLevel,
   loadManageDatabaseUrl,
+  loadBasemapUrl,
   loadMartinUrl,
   loadOracleConfig,
   loadPublishWorkerConfig,
@@ -346,6 +347,15 @@ describe("loadConfig", () => {
     delete process.env.MARTIN_URL;
 
     expect(() => loadMartinUrl()).toThrow(/Missing required env: MARTIN_URL/);
+  });
+
+  it("loadBasemapUrl is null unless BASEMAP_WMTS_URL is set", () => {
+    delete process.env.BASEMAP_WMTS_URL;
+    expect(loadBasemapUrl()).toBeNull();
+
+    process.env.BASEMAP_WMTS_URL = "http://maps.test/wmts";
+    expect(loadBasemapUrl()).toBe("http://maps.test/wmts");
+    delete process.env.BASEMAP_WMTS_URL;
   });
 });
 

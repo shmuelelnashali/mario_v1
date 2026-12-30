@@ -59,6 +59,8 @@ export type MapPick = { marioId: string | null; coordinate: MapCoordinate };
 type FeatureMapViewProps = {
   datasetId: string;
   martinUrl: string;
+  /** WMTS address of the satellite background; null draws none. */
+  basemapUrl: string | null;
   /** Raw staging table the tiles come from. */
   tableName: string;
   /** [minX, minY, maxX, maxY] in EPSG:4326 to open on; the world when null. */
@@ -168,6 +170,7 @@ function toAreaGeometry(polygon: Polygon): AreaGeometry {
 export function FeatureMapView({
   datasetId,
   martinUrl,
+  basemapUrl,
   tableName,
   extent,
   focus,
@@ -253,7 +256,8 @@ export function FeatureMapView({
 
     const layer = createTileLayer(tilesRef.current);
 
-    const satellite = createSatelliteLayer();
+    const background =
+      basemapUrl === null ? [] : [createSatelliteLayer(basemapUrl)];
     // One feature fetched by id, so it shows even where the tile's
     // max_features cap left it out.
     const focusLayer = new VectorLayer({
@@ -275,9 +279,9 @@ export function FeatureMapView({
 
     const map = new OlMap({
       target: container,
-      // Satellite base first, features over it, the drawn area framing them,
+      // Satellite base first (if any), features over it, the drawn area framing them,
       // the focused feature on top.
-      layers: [satellite, layer, areaLayer, focusLayer],
+      layers: [...background, layer, areaLayer, focusLayer],
       overlays: [cardOverlay],
       // A double-click picks a feature, so it must not also zoom in.
       interactions: defaultInteractions({ doubleClickZoom: false }),
@@ -323,6 +327,7 @@ export function FeatureMapView({
     };
   }, [
     martinUrl,
+    basemapUrl,
     tableName,
     minX,
     minY,

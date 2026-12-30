@@ -20,6 +20,7 @@ import type { SyncedGridsHandle } from "@/widgets/synced-grids";
 type DatasetWorkspaceViewProps = {
   datasetId: string;
   martinUrl: string;
+  basemapUrl: string | null;
   tableName: string;
   extent: [number, number, number, number] | null;
   columns: DatasetGridColumns;
@@ -38,6 +39,7 @@ type DatasetWorkspaceViewProps = {
 export function DatasetWorkspaceView({
   datasetId,
   martinUrl,
+  basemapUrl,
   tableName,
   extent,
   columns,
@@ -160,6 +162,7 @@ export function DatasetWorkspaceView({
           <FeatureMap
             datasetId={datasetId}
             martinUrl={martinUrl}
+            basemapUrl={basemapUrl}
             tableName={tableName}
             extent={extent}
             focus={focus}

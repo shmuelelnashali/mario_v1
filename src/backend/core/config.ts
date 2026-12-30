@@ -288,6 +288,11 @@ export function loadMartinUrl(): string {
   return required("MARTIN_URL", process.env.MARTIN_URL);
 }
 
+/** WMTS address of the map's background; null = no background is drawn. */
+export function loadBasemapUrl(): string | null {
+  return optional(process.env.BASEMAP_WMTS_URL);
+}
+
 /** Redis URL only — null when unset (degraded cache/rate-limit). Does not require full AppConfig. */
 export function loadRedisUrl(): string | null {
   return optional(process.env.REDIS_URL);

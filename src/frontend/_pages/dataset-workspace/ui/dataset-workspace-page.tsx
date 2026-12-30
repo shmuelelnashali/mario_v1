@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import {
+  getBasemapUrl,
   getDatasetGridColumns,
   getDatasetMapLayer,
   getDatasetRowPermissions,
@@ -40,6 +41,7 @@ async function DatasetWorkspace({ params }: DatasetWorkspacePageProps) {
       datasetId={datasetId}
       // Request time, not build time: the tile server differs per environment.
       martinUrl={getTileServerUrl()}
+      basemapUrl={getBasemapUrl()}
       tableName={layer.tableName}
       extent={layer.extent}
       columns={columns}
