@@ -7,7 +7,7 @@
  * Catalogs / tables / fields are idempotent (reused by key). Datasets are
  * uploaded again on every run.
  *
- * Usage: pnpm seed-demo
+ * Usage: pnpm seed-demo-datasets
  */
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";

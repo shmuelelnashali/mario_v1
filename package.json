@@ -42,6 +42,7 @@
     "seed-admin": "tsx scripts/seed-admin.ts",
     "seed-e2e": "tsx scripts/seed-e2e.ts",
     "seed-demo": "tsx scripts/seed-demo-catalogs.ts",
+    "seed-demo-datasets": "tsx scripts/seed-demo.ts",
     "demo-raw": "tsx scripts/generate-demo-raw.ts",
     "mock-file-seed": "tsx scripts/generate-mock-file-seed.ts",
     "mock-file-api": "tsx --env-file-if-exists=.env.local scripts/mock-file-api/server.ts",
